@@ -99,6 +99,7 @@ export const FIELD_LABELS: Record<string, string> = {
   delay_minutes: 'Delay (Minutes)',
   tags: 'Tags',
   sms_consent: 'Customer Agreed to Texts',
+  sms_consent_text: 'Consent Wording',
   sms_consent_source: 'Where They Agreed to Texts',
   text: 'Reply',
   s: 'Text or Author',

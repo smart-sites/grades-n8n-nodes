@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Texts (Grades.com text messages are live since 2026-12-12): Review Request > Send and Contact > Create or Update send
+  the customer's recorded SMS consent. New field **Consent Wording** (`sms_consent_text`, the exact words the customer
+  agreed to, naming Grades.com and STOP) next to **Customer Agreed to Texts** and **Where They Agreed to Texts**, now on
+  both operations. The node no longer refuses Customer Agreed to Texts; it stops before calling the API only when the
+  wording or the place is missing. Texts go out only on plans that include them, 9 AM to 8 PM the customer's time;
+  STOP opts the customer out everywhere.
+
 ## [1.1.1] - 2026-11-16, prepared, not published
 
 - Review > Get / Get Many with **Simplify**: keeps `text_notice`, the plain sentence a Yelp review carries instead of its
