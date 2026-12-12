@@ -3,6 +3,7 @@ import type {
   IExecuteFunctions,
   ILoadOptionsFunctions,
   INodeExecutionData,
+  INodeProperties,
   INodePropertyOptions,
   INodeType,
   INodeTypeDescription,
@@ -27,6 +28,35 @@ const show = (resource: string, operation: string[]) => ({ displayOptions: { sho
  * Grades.com: reviews, replies, the review agent, review requests and contacts (API v1, app.grades.com
  * www/docs/integrations.md). The trigger is GradesTrigger.
  */
+/**
+ * The customer's SMS consent (Review Request > Send and Contact > Create or Update): Grades.com texts a customer only
+ * with this record, on plans that include texts, 9 AM to 8 PM their time; STOP opts them out everywhere.
+ */
+const SMS_CONSENT_FIELDS: INodeProperties[] = [
+  {
+    displayName: 'Customer Agreed to Texts',
+    name: 'sms_consent',
+    type: 'boolean',
+    default: false,
+    description: 'Whether the customer agreed to review texts from Grades.com. Needs Consent Wording and Where They Agreed to Texts.',
+  },
+  {
+    displayName: 'Consent Wording',
+    name: 'sms_consent_text',
+    type: 'string',
+    typeOptions: { rows: 3 },
+    default: '',
+    description: 'The exact words the customer agreed to; they must name Grades.com and STOP',
+  },
+  {
+    displayName: 'Where They Agreed to Texts',
+    name: 'sms_consent_source',
+    type: 'string',
+    default: '',
+    placeholder: 'Booking form',
+  },
+];
+
 export class Grades implements INodeType {
   description: INodeTypeDescription = {
     displayName: 'Grades.com',
@@ -258,6 +288,7 @@ export class Grades implements INodeType {
             description: 'Sending again with the same reference never sends twice',
           },
           { displayName: 'Delay (Minutes)', name: 'delay_minutes', type: 'number', typeOptions: { minValue: 0, maxValue: 43200 }, default: 0 },
+          ...SMS_CONSENT_FIELDS,
         ],
       },
       {
@@ -270,8 +301,7 @@ export class Grades implements INodeType {
         options: [
           { displayName: 'Customer ID', name: 'external_id', type: 'string', default: '' },
           { displayName: 'Tags', name: 'tags', type: 'string', default: '', description: 'Comma-separated' },
-          { displayName: 'Customer Agreed to Texts', name: 'sms_consent', type: 'boolean', default: false },
-          { displayName: 'Where They Agreed to Texts', name: 'sms_consent_source', type: 'string', default: '' },
+          ...SMS_CONSENT_FIELDS,
         ],
       },
     ],
@@ -380,11 +410,13 @@ async function runOne(this: IExecuteFunctions, i: number): Promise<IDataObject[]
   if (String(contact.email ?? '').trim() === '' && String(contact.phone ?? '').trim() === '') {
     throw new NodeOperationError(this.getNode(), 'An email or a phone is required: fill in Email or Phone.', { itemIndex: i });
   }
-  if (resource === 'contact' && extra.sms_consent) {
+  // The customer's recorded SMS consent goes with the contact; the API needs the exact wording and where they agreed.
+  const consent = smsConsent(extra);
+  if (consent === 'incomplete') {
     throw new NodeOperationError(
       this.getNode(),
-      'Customer Agreed to Texts needs the exact consent wording the customer agreed to, which this node cannot send yet ' +
-        '(Grades.com text messages are not live). Turn Customer Agreed to Texts off and run again.',
+      'Customer Agreed to Texts needs Consent Wording (the exact words the customer agreed to, naming Grades.com and STOP) ' +
+        'and Where They Agreed to Texts. Fill in both, or turn Customer Agreed to Texts off.',
       { itemIndex: i },
     );
   }
@@ -395,7 +427,7 @@ async function runOne(this: IExecuteFunctions, i: number): Promise<IDataObject[]
         this,
         'POST',
         path('/companies/{company}/review-requests', { company: companyId }),
-        compact({ contact, campaign: extra.campaign, external_ref: extra.external_ref, delay_minutes: extra.delay_minutes || undefined }),
+        compact({ contact: { ...contact, ...consent }, campaign: extra.campaign, external_ref: extra.external_ref, delay_minutes: extra.delay_minutes || undefined }),
       ),
     );
   }
@@ -410,10 +442,26 @@ async function runOne(this: IExecuteFunctions, i: number): Promise<IDataObject[]
       compact({
         ...contact,
         ...(tags.length > 0 ? { tags } : {}),
-        ...(extra.sms_consent ? { sms_consent: true, sms_consent_source: extra.sms_consent_source } : {}),
+        ...consent,
       }),
     ),
   );
+}
+
+/**
+ * The SMS consent the customer gave, as the API's contact fields: {} when Customer Agreed to Texts is off, 'incomplete'
+ * when the wording or the place is missing (the API would answer a 400 naming only one of them).
+ */
+function smsConsent(extra: IDataObject): IDataObject | 'incomplete' {
+  if (!extra.sms_consent) {
+    return {};
+  }
+  const text = String(extra.sms_consent_text ?? '').trim();
+  const source = String(extra.sms_consent_source ?? '').trim();
+  if (text === '' || source === '') {
+    return 'incomplete';
+  }
+  return { sms_consent: true, sms_consent_text: text, sms_consent_source: source };
 }
 
 /** Simplified review fields, in order. `site` is the review platform (google, yelp, ...). */

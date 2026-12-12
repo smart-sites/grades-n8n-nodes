@@ -185,19 +185,38 @@ describe('Grades.com node', () => {
     expect(ctx.calls[0].body).toEqual({ name: 'Maria Lopez', phone: '201 555 0100', tags: ['vip', 'cleaning'] });
   });
 
-  it('refuses SMS consent without the consent wording, and a contact without email or phone, before calling the API', async () => {
-    const sms = context({
-      resource: 'contact',
-      operation: 'upsert',
-      company: COMPANY,
-      phone: '201 555 0100',
-      additionalFields: { sms_consent: true, sms_consent_source: 'booking form' },
-    });
-    await expect(node.execute.call(sms as never)).rejects.toThrow(
-      'Customer Agreed to Texts needs the exact consent wording the customer agreed to, which this node cannot send yet ' +
-        '(Grades.com text messages are not live). Turn Customer Agreed to Texts off and run again.',
+  const WORDING = 'I agree to receive review invitation texts from Grades.com. Reply STOP to opt out.';
+
+  it('sends the recorded SMS consent with a contact and with a review request', async () => {
+    const consent = { sms_consent: true, sms_consent_text: ` ${WORDING} `, sms_consent_source: 'Booking form' };
+    const expected = { sms_consent: true, sms_consent_text: WORDING, sms_consent_source: 'Booking form' };
+
+    const upsert = context(
+      { resource: 'contact', operation: 'upsert', company: COMPANY, name: 'Maria', phone: '201 555 0100', additionalFields: consent },
+      [{ data: { id: 'c1' } }],
     );
-    expect(sms.calls).toHaveLength(0);
+    await node.execute.call(upsert as never);
+    expect(upsert.calls[0].body).toEqual({ name: 'Maria', phone: '201 555 0100', ...expected });
+
+    const send = context(
+      { resource: 'reviewRequest', operation: 'send', company: COMPANY, name: 'Maria', phone: '201 555 0100', additionalFields: consent },
+      [{ data: { id: 'rq1' } }],
+    );
+    await node.execute.call(send as never);
+    expect(send.calls[0].body).toEqual({ contact: { name: 'Maria', phone: '201 555 0100', ...expected } });
+  });
+
+  it('refuses SMS consent without the wording or the place, and a contact without email or phone, before calling the API', async () => {
+    for (const [resource, operation] of [['contact', 'upsert'], ['reviewRequest', 'send']]) {
+      for (const fields of [{ sms_consent_source: 'Booking form' }, { sms_consent_text: WORDING }]) {
+        const sms = context({ resource, operation, company: COMPANY, phone: '201 555 0100', additionalFields: { sms_consent: true, ...fields } });
+        await expect(node.execute.call(sms as never)).rejects.toThrow(
+          'Customer Agreed to Texts needs Consent Wording (the exact words the customer agreed to, naming Grades.com and STOP) ' +
+            'and Where They Agreed to Texts. Fill in both, or turn Customer Agreed to Texts off.',
+        );
+        expect(sms.calls).toHaveLength(0);
+      }
+    }
 
     for (const resource of ['contact', 'reviewRequest']) {
       const ctx = context({ resource, operation: resource === 'contact' ? 'upsert' : 'send', company: COMPANY, name: 'Maria', email: ' ', phone: '' });
