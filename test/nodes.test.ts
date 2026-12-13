@@ -168,6 +168,44 @@ describe('Grades.com node', () => {
     });
   });
 
+  it('sends Send By as the channels list; none chosen = the campaign channels (no key)', async () => {
+    const ctx = context(
+      {
+        resource: 'reviewRequest',
+        operation: 'send',
+        company: COMPANY,
+        name: '',
+        email: '',
+        phone: '201 555 0100',
+        additionalFields: { channels: ['sms'] },
+      },
+      [{ data: { id: 'rq1' } }, { data: { id: 'rq2' } }],
+    );
+    await node.execute.call(ctx as never);
+    expect(ctx.calls[0].body).toEqual({ contact: { phone: '201 555 0100' }, channels: ['sms'] });
+
+    const none = context(
+      { resource: 'reviewRequest', operation: 'send', company: COMPANY, email: 'maria@example.com', additionalFields: { channels: [] } },
+      [{ data: { id: 'rq3' } }],
+    );
+    await node.execute.call(none as never);
+    expect(none.calls[0].body).toEqual({ contact: { email: 'maria@example.com' } });
+  });
+
+  it('shows the current product names; keys and event values stay', () => {
+    const texts: string[] = [];
+    JSON.stringify([node.description, new GradesTrigger().description], (key, value) => {
+      if (['name', 'displayName', 'description', 'action'].includes(key) && typeof value === 'string') texts.push(value);
+      return value;
+    });
+    expect(texts.filter((text) => /review agent|agent action|radar|connect your ai|local business/i.test(text))).toEqual([]);
+    const resource = node.description.properties.find((prop) => prop.name === 'resource');
+    expect(resource?.options).toContainEqual({ name: 'AI Draft', value: 'agentAction' });
+    expect(EVENTS).toContainEqual({ name: 'AI Draft Needs Approval (One Item per Draft)', value: 'agent.action.pending' });
+    expect(EVENTS).toContainEqual({ name: 'Reply Posted by Grades.com AI', value: 'agent.action.posted' });
+    expect(EVENTS).toContainEqual({ name: 'New Review Page Found (One Item per Page)', value: 'radar.mention.found' });
+  });
+
   it('creates or updates a contact with tags', async () => {
     const ctx = context(
       {
@@ -374,7 +412,7 @@ describe('customer-facing errors (every failure a customer can hit)', () => {
     );
     const ai = await messageOf(reply, httpError(403, { status: 403, detail: 'AI reply generation is disabled' }));
     expect(ai.message).toBe(
-      'AI reply generation is disabled. Turn AI replies on for this business in my.grades.com (review agent settings), or remove this step.',
+      'AI reply generation is disabled. Turn AI replies on for this business in my.grades.com (Grades.com AI settings), or remove this step.',
     );
   });
 

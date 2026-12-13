@@ -1,7 +1,7 @@
 import type { IAuthenticateGeneric, ICredentialTestRequest, ICredentialType, INodeProperties } from 'n8n-workflow';
 
 /**
- * A Grades.com secret API key (gk_live_...): dashboard > Connect your AI > API keys, with the scopes
+ * A Grades.com secret API key (gk_live_...): dashboard > Reviews MCP > API keys, with the scopes
  * reviews:read, reviews:write and companies:read.
  */
 export class GradesApi implements ICredentialType {

@@ -41,7 +41,7 @@ const AUTHENTICATION_OPTIONS = [
     value: 'oAuth2',
     description: 'Sign in to Grades.com and approve n8n: nothing to copy (n8n 2.8 or later)',
   },
-  { name: 'API Key', value: 'apiKey', description: 'A gk_live_ key from my.grades.com (Connect your AI > API keys)' },
+  { name: 'API Key', value: 'apiKey', description: 'A gk_live_ key from my.grades.com (Reviews MCP > API keys)' },
 ];
 
 /**

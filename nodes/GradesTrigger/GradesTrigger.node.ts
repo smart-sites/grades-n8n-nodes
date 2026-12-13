@@ -13,9 +13,10 @@ import { AUTHENTICATION_PROPERTIES, CREDENTIALS, gradesRequest, itemsOf, noBusin
 
 /** The Grades.com webhook events (app.grades.com WebhookEvents). */
 export const EVENTS: INodePropertyOptions[] = [
-  { name: 'Agent Action Pending (One Item per Draft)', value: 'agent.action.pending' },
-  { name: 'Agent Action Posted', value: 'agent.action.posted' },
+  { name: 'AI Draft Needs Approval (One Item per Draft)', value: 'agent.action.pending' },
   { name: 'AI Reputation Changed', value: 'radar.ai_perception.changed' },
+  { name: 'New Review Page Found (One Item per Page)', value: 'radar.mention.found' },
+  { name: 'Reply Posted by Grades.com AI', value: 'agent.action.posted' },
   { name: 'Review Created', value: 'review.created' },
   { name: 'Review Removed', value: 'review.removed' },
   { name: 'Review Replied To', value: 'review.replied' },
@@ -23,7 +24,6 @@ export const EVENTS: INodePropertyOptions[] = [
   { name: 'Review Request Reviewed', value: 'review_request.reviewed' },
   { name: 'Review Request Unsubscribed', value: 'review_request.unsubscribed' },
   { name: 'Review Request Visited', value: 'review_request.visited' },
-  { name: 'Review Page Found by the Radar (One Item per Page)', value: 'radar.mention.found' },
   { name: 'Review Updated', value: 'review.updated' },
   { name: 'Source Needs Reconnecting', value: 'source.reconnect_required' },
 ];
@@ -41,7 +41,7 @@ export class GradesTrigger implements INodeType {
     version: [1, 2],
     defaultVersion: 2,
     subtitle: '={{$parameter["events"].join(", ")}}',
-    description: 'Starts the workflow when Grades.com finds a review, the review agent drafts a reply, and more',
+    description: 'Starts the workflow when Grades.com finds a review, Grades.com AI drafts a reply, and more',
     defaults: { name: 'Grades.com Trigger' },
     inputs: [],
     outputs: [NodeConnectionTypes.Main],
