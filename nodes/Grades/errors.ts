@@ -127,7 +127,7 @@ function notFound(ctx: ProblemContext): string {
   }
   if (/\/agent\/actions\/[^/]+/.test(path)) {
     return (
-      'Grades.com could not find this review agent draft. It may have been approved, rejected or replaced already, ' +
+      'Grades.com could not find this AI draft. It may have been approved, rejected or replaced already, ' +
       'or it belongs to another business: pick a draft that is still waiting for approval.'
     );
   }
@@ -201,7 +201,7 @@ export function problemMessage(status: number, body: unknown, ctx: ProblemContex
       );
     }
     if (/\bAI\b.*\b(repl|draft)/i.test(rawDetail)) {
-      return `${sentence(rawDetail)} Turn AI replies on for this business in my.grades.com (review agent settings), or remove this step.`;
+      return `${sentence(rawDetail)} Turn AI replies on for this business in my.grades.com (Grades.com AI settings), or remove this step.`;
     }
     return (
       `${detail || 'Grades.com refused this request.'} Your Grades.com user may need the admin role in this business: ` +
@@ -237,7 +237,7 @@ export function problemMessage(status: number, body: unknown, ctx: ProblemContex
 
   if (status === 409) {
     if (/\/agent\/actions\//.test(ctx.url ?? '')) {
-      return `${detail || 'This review agent draft was already approved or rejected.'} Pick a draft that is still waiting for approval.`;
+      return `${detail || 'This AI draft was already approved or rejected.'} Pick a draft that is still waiting for approval.`;
     }
     return detail || 'Grades.com already has this change (it was made before), so nothing was done.';
   }
@@ -295,7 +295,7 @@ export function isNetworkError(error: unknown): boolean {
 export const PATH_LABELS: Record<string, string> = {
   company: 'Business Name or ID',
   review: 'Review ID',
-  action: 'Agent Action ID',
+  action: 'AI Draft ID',
 };
 
 export function missingValueMessage(key: string): string {

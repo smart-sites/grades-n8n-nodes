@@ -1,7 +1,21 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0] - 2026-12-13, prepared, not published (npm has 1.0.1; publishing waits for n8n's OK, see README)
 
+- Current product names, display text only: resource **Agent Action** -> **AI Draft** (actions "Approve an AI draft",
+  "Get many AI drafts", "Reject an AI draft"; field **AI Draft ID**); trigger events **AI Draft Needs Approval (One Item
+  per Draft)**, **Reply Posted by Grades.com AI**, **New Review Page Found (One Item per Page)** (was "Review Page Found
+  by the Radar"); node descriptions, error messages ("this AI draft", "Grades.com AI settings") and the API key path
+  "Reviews MCP > API keys" (was "Connect your AI"). npm description: "Grades.com for n8n: reviews, AI reply drafts,
+  review requests and instant triggers for review management."; keywords + review management, google reviews, reviews
+  api. README: 50+ review sites, email or text, plans.
+- **Keys unchanged**, so saved workflows keep working: resource value `agentAction`, operations `approve` / `getAll` /
+  `reject`, parameter `action`, event values (`agent.action.pending`, `agent.action.posted`,
+  `radar.mention.found`, ...), node and credential names (`grades`, `gradesTrigger`, `gradesApi`,
+  `gradesOAuth2Api`).
+- Review Request > Send > Additional Fields > **Send By** (`channels`, Email and/or Text): sent as the API's `channels`
+  list; empty = the campaign's channels. Texts need Pro or Premium and a customer who agreed to texts; Starter sends
+  email only.
 - Texts (Grades.com text messages are live since 2026-12-12): Review Request > Send and Contact > Create or Update send
   the customer's recorded SMS consent. New field **Consent Wording** (`sms_consent_text`, the exact words the customer
   agreed to, naming Grades.com and STOP) next to **Customer Agreed to Texts** and **Where They Agreed to Texts**, now on

@@ -1,13 +1,16 @@
 {
   "name": "n8n-nodes-grades",
-  "version": "1.1.1",
-  "description": "Grades.com for n8n: reviews, replies, the review agent, review requests and instant triggers.",
+  "version": "1.2.0",
+  "description": "Grades.com for n8n: reviews, AI reply drafts, review requests and instant triggers for review management.",
   "keywords": [
     "n8n-community-node-package",
     "grades",
     "reviews",
     "reputation",
-    "review requests"
+    "review requests",
+    "review management",
+    "google reviews",
+    "reviews api"
   ],
   "license": "MIT",
   "homepage": "https://www.grades.com/integrations/n8n",

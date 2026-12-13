@@ -25,7 +25,7 @@ const company = {
 const show = (resource: string, operation: string[]) => ({ displayOptions: { show: { resource: [resource], operation } } });
 
 /**
- * Grades.com: reviews, replies, the review agent, review requests and contacts (API v1, app.grades.com
+ * Grades.com: reviews, replies, AI drafts (Grades.com AI), review requests and contacts (API v1, app.grades.com
  * www/docs/integrations.md). The trigger is GradesTrigger.
  */
 /**
@@ -66,7 +66,7 @@ export class Grades implements INodeType {
     version: [1, 2],
     defaultVersion: 2,
     subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
-    description: 'Reviews, replies, the review agent and review requests on Grades.com',
+    description: 'Reviews, replies, AI drafts and review requests on Grades.com',
     defaults: { name: 'Grades.com' },
     inputs: [NodeConnectionTypes.Main],
     outputs: [NodeConnectionTypes.Main],
@@ -80,7 +80,7 @@ export class Grades implements INodeType {
         type: 'options',
         noDataExpression: true,
         options: [
-          { name: 'Agent Action', value: 'agentAction' },
+          { name: 'AI Draft', value: 'agentAction' },
           { name: 'Business', value: 'business' },
           { name: 'Contact', value: 'contact' },
           { name: 'Review', value: 'review' },
@@ -109,9 +109,9 @@ export class Grades implements INodeType {
         noDataExpression: true,
         displayOptions: { show: { resource: ['agentAction'] } },
         options: [
-          { name: 'Approve', value: 'approve', action: 'Approve an agent action' },
-          { name: 'Get Many', value: 'getAll', action: 'Get many agent actions' },
-          { name: 'Reject', value: 'reject', action: 'Reject an agent action' },
+          { name: 'Approve', value: 'approve', action: 'Approve an AI draft' },
+          { name: 'Get Many', value: 'getAll', action: 'Get many AI drafts' },
+          { name: 'Reject', value: 'reject', action: 'Reject an AI draft' },
         ],
         default: 'getAll',
       },
@@ -212,14 +212,14 @@ export class Grades implements INodeType {
         description: 'Max number of results to return',
         displayOptions: { show: { operation: ['getAll'], resource: ['review', 'agentAction'] } },
       },
-      // Agent action.
+      // AI draft (agent action in the API).
       {
-        displayName: 'Agent Action ID',
+        displayName: 'AI Draft ID',
         name: 'action',
         type: 'string',
         default: '',
         required: true,
-        description: 'The pending action uuid (from the "Agent Action Pending" trigger or Get Many)',
+        description: 'The uuid of the draft waiting for approval (from the "AI Draft Needs Approval" trigger or Get Many)',
         ...show('agentAction', ['approve', 'reject']),
       },
       {
@@ -288,6 +288,18 @@ export class Grades implements INodeType {
             description: 'Sending again with the same reference never sends twice',
           },
           { displayName: 'Delay (Minutes)', name: 'delay_minutes', type: 'number', typeOptions: { minValue: 0, maxValue: 43200 }, default: 0 },
+          {
+            displayName: 'Send By',
+            name: 'channels',
+            type: 'multiOptions',
+            options: [
+              { name: 'Email', value: 'email' },
+              { name: 'Text', value: 'sms' },
+            ],
+            default: [],
+            description:
+              "Leave empty to use the campaign's channels. Texts need Pro or Premium and go only to customers who agreed to texts (Customer Agreed to Texts, Consent Wording, Where They Agreed to Texts). Starter sends email only.",
+          },
           ...SMS_CONSENT_FIELDS,
         ],
       },
@@ -427,7 +439,13 @@ async function runOne(this: IExecuteFunctions, i: number): Promise<IDataObject[]
         this,
         'POST',
         path('/companies/{company}/review-requests', { company: companyId }),
-        compact({ contact: { ...contact, ...consent }, campaign: extra.campaign, external_ref: extra.external_ref, delay_minutes: extra.delay_minutes || undefined }),
+        compact({
+          contact: { ...contact, ...consent },
+          campaign: extra.campaign,
+          external_ref: extra.external_ref,
+          delay_minutes: extra.delay_minutes || undefined,
+          channels: Array.isArray(extra.channels) && extra.channels.length > 0 ? extra.channels : undefined,
+        }),
       ),
     );
   }

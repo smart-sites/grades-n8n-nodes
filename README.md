@@ -1,12 +1,12 @@
 # n8n-nodes-grades
 
-[n8n](https://n8n.io) community nodes for [Grades.com](https://www.grades.com): reviews from Google, Yelp, Facebook and
-36 other sites, replies, the AI review agent, review requests and instant triggers.
+[n8n](https://n8n.io) community nodes for [Grades.com](https://www.grades.com): reviews from Google, Facebook, Trustpilot and
+50+ review sites, replies, AI reply drafts (Grades.com AI), review requests by email or text and instant triggers.
 
-- **Grades.com** (action node): Review (Get, Get Many, Reply), Agent Action (Get Many, Approve, Reject), Review Request
-  (Send), Contact (Create or Update), Business (Get Many). Usable as an AI agent tool.
+- **Grades.com** (action node): Review (Get, Get Many, Reply), AI Draft (Get Many, Approve, Reject), Review Request
+  (Send, by email or text), Contact (Create or Update), Business (Get Many). Usable as an AI agent tool.
 - **Grades.com Trigger**: starts a workflow on Grades.com webhook events (new review, review removed, review replied to,
-  agent draft pending, agent reply posted, review page found by the radar, AI Reputation changed, review request
+  AI draft needs approval, reply posted by Grades.com AI, new review page found, AI Reputation changed, review request
   clicked / visited / reviewed / unsubscribed, review updated, source needs reconnecting). It subscribes the workflow's
   webhook URL when the workflow is activated, removes it when deactivated, and checks every delivery's
   `X-Grades-Signature`.
@@ -25,12 +25,14 @@ Two ways to connect (each node's **Authentication** field):
 
 - **Grades.com Account (Sign In)**, the default for new nodes: credential **Grades.com OAuth2 API**. You sign in to
   Grades.com and approve n8n; nothing to copy. Needs n8n 2.8 or later.
-- **API Key**: credential **Grades.com API** with a key from the Grades.com dashboard (Connect your AI > API keys) with
+- **API Key**: credential **Grades.com API** with a key from the Grades.com dashboard (Reviews MCP > API keys) with
   `reviews:read`, `reviews:write` and `companies:read`. Workflows made with 1.0.x keep using their key unchanged.
 
 An agency or multi-location account reaches every business it manages: each node has a **Business** dropdown.
 
-Plans: the trigger needs Pro or Premium (webhooks); review requests need Premium.
+Plans: the trigger needs Pro or Premium (webhooks). Review requests go by email on every plan (Starter: 50 a month)
+and by text on Pro and Premium, only to customers who agreed to texts (Review Request > Send > Send By and the three
+consent fields).
 
 ## Authentication
 
@@ -68,8 +70,8 @@ the API key, so existing workflows run unchanged (either version can switch with
 
 - **Alert Slack about 1- and 2-star reviews:** Grades.com Trigger (Review Created) > IF `rating <= 2` > Slack > Send Message
   with the author, the rating and the text.
-- **Approve the review agent's drafts from Slack:** Grades.com Trigger (Agent Action Pending) > Slack message with the
-  draft and two buttons > Grades.com > Agent Action > Approve (or Reject with the reason).
+- **Approve AI drafts from Slack:** Grades.com Trigger (AI Draft Needs Approval) > Slack message with the draft and two
+  buttons > Grades.com > AI Draft > Approve (or Reject with the reason).
 - **Ask for a review when a job is closed:** your CRM or Webhook node (job closed) > Grades.com > Contact > Create or
   Update > Grades.com > Review Request > Send, with the job id as the reference (a retried run never sends twice).
 - **Weekly review digest:** Schedule Trigger (Monday 8:00) > Grades.com > Review > Get Many (Published After = 7 days
@@ -82,8 +84,8 @@ No install needed: n8n's **MCP Client Tool** node (AI Agent > Tools) can use the
 
 - SSE / Streamable HTTP endpoint: `https://mcp.grades.com/mcp`
 - Authentication: **Bearer** with the same API key (`gk_live_...`), or OAuth 2.1 where the node offers it
-- Tools: the full Grades.com toolset (reviews, replies, drafts, the review agent, review radar, AI Reputation,
-  competitors, review requests, directory). Tool list: <https://www.grades.com/developers#mcp>
+- Tools: the full Grades.com toolset (reviews, replies, AI drafts, AI Reputation, competitors, review
+  requests, directory). Tool list: <https://www.grades.com/developers#mcp>
 
 ## Develop
 
@@ -114,6 +116,10 @@ provenance, which n8n requires for verified community nodes:
    `npm publish --provenance --access public`.
 4. `npx @n8n/scan-community-package n8n-nodes-grades` must pass (it checks provenance, then lints the attested source and
    the tarball), then submit the node in the n8n Creator Portal (<https://creators.n8n.io/nodes>).
+
+Next release: **1.2.0** (current product names, Send By, plus the unpublished 1.1.x sign-in and the texts fields; see
+CHANGELOG). n8n asked us not to publish verified-package versions casually: once n8n agrees, the one step is
+`git tag v1.2.0 && git push origin v1.2.0` on `main` (the workflow publishes; merging to `main` publishes nothing).
 
 n8n's rules: MIT license, no runtime dependencies, the `n8n-community-node-package` keyword, public repository,
 provenance, English only, no environment or file access, scanner passes, README with usage, authentication and example
