@@ -81,7 +81,7 @@ provenance, which n8n requires for verified community nodes:
 1. Make `smart-sites/grades-n8n-nodes` public and allow GitHub Actions for this repository.
 2. npmjs.com > `n8n-nodes-grades` > Settings > Trusted Publishers > GitHub Actions: owner `smart-sites`, repository
    `grades-n8n-nodes`, workflow `publish.yml`.
-3. `git tag v1.0.1 && git push origin v1.0.1`: `.github/workflows/publish.yml` tests and runs
+3. `git tag v1.0.2 origin/release/1.0.2 && git push origin v1.0.2`: `.github/workflows/publish.yml` tests and runs
    `npm publish --provenance --access public`.
 4. `npx @n8n/scan-community-package n8n-nodes-grades` must pass (it checks provenance, then lints the attested source and
    the tarball), then submit the node in the n8n Creator Portal (<https://creators.n8n.io/nodes>).

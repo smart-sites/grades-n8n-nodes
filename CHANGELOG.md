@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-16, prepared, not published
+
+Security patch on the published 1.0.1: the two fixes of 1.2.1 (#12) and nothing else.
+
+- **Security, Grades.com Trigger:** a webhook delivery starts the workflow only when its `X-Grades-Signature` was checked.
+  Until now a POST **without** the header skipped the check, so anyone who knew the workflow's webhook URL could start it
+  with made-up data. A missing signature, a missing raw body or a missing stored secret now answers 401, like a forged one.
+- Grades.com Trigger never subscribes without a signing secret: when the URL is subscribed already (the API shows a secret
+  only once, at creation), the node asks for a new one (`POST /webhooks/{id}/rotate-secret`); a saved webhook without a
+  secret subscribes again at the next activation or n8n restart.
+- Errors: the API's own reason is shown again on current n8n versions, which wrap the failed call in a `NodeApiError`
+  without `response` (seen in 2.50.12). Reason, `Retry-After` and `WWW-Authenticate` are now read there too.
+
 ## [1.0.1] - 2026-11-12, prepared, not published (npm still has 1.0.0)
 
 - Launch gate L2 / L8 (workspace docs/integration-launch-gate-live-2026-11-09.md, same texts as grades-zapier): a key

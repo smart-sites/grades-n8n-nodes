@@ -31,6 +31,7 @@ export const EVENTS: INodePropertyOptions[] = [
 /**
  * Starts a workflow on Grades.com events: subscribes the workflow's webhook URL with POST /webhooks when the workflow is
  * activated, deletes it when deactivated, and checks every delivery's X-Grades-Signature with the endpoint's secret.
+ * A delivery that cannot be checked (no signature, no raw body, no stored secret) is refused like a forged one.
  */
 export class GradesTrigger implements INodeType {
   description: INodeTypeDescription = {
@@ -87,6 +88,10 @@ export class GradesTrigger implements INodeType {
     default: {
       async checkExists(this: IHookFunctions): Promise<boolean> {
         const data = this.getWorkflowStaticData('node');
+        if (!data.webhookSecret) {
+          // Without the secret no delivery can be checked: create() subscribes again and gets one.
+          return false;
+        }
         const url = this.getNodeWebhookUrl('default');
         const response = await gradesRequest.call(this, 'GET', '/webhooks');
         const found = ((response.data ?? []) as IDataObject[]).find(
@@ -105,9 +110,21 @@ export class GradesTrigger implements INodeType {
         if (!endpoint.id) {
           return false;
         }
+        let secret = endpoint.secret;
+        if (!secret) {
+          // This URL was subscribed already (200, meta.existing): Grades.com shows a secret only once, so ask for a new one.
+          const rotated = await gradesRequest.call(this, 'POST', `/webhooks/${encodeURIComponent(String(endpoint.id))}/rotate-secret`);
+          secret = ((rotated.data ?? {}) as IDataObject).secret;
+        }
+        if (typeof secret !== 'string' || secret === '') {
+          throw new NodeOperationError(
+            this.getNode(),
+            'Grades.com did not return the signing secret of this webhook, so its events could not be checked. Activate the workflow again; if it keeps happening, email support@grades.com.',
+          );
+        }
         const data = this.getWorkflowStaticData('node');
         data.webhookId = endpoint.id;
-        data.webhookSecret = endpoint.secret;
+        data.webhookSecret = secret;
         return true;
       },
       async delete(this: IHookFunctions): Promise<boolean> {
@@ -133,9 +150,11 @@ export class GradesTrigger implements INodeType {
     const signature = this.getHeaderData()['x-grades-signature'];
     const raw = request.rawBody === undefined ? undefined : request.rawBody.toString();
 
-    if (typeof secret === 'string' && typeof signature === 'string' && raw !== undefined && !signatureValid(secret, raw, signature)) {
+    const signed =
+      typeof secret === 'string' && secret !== '' && typeof signature === 'string' && raw !== undefined && signatureValid(secret, raw, signature);
+    if (!signed) {
       const response = this.getResponseObject();
-      response.status(401).json({ error: 'signature mismatch' });
+      response.status(401).json({ error: 'missing or invalid signature' });
       return { noWebhookResponse: true };
     }
 
