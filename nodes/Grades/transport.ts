@@ -149,9 +149,40 @@ export async function gradesRequest(
   }
 }
 
+interface HttpAnswer {
+  status?: number;
+  statusCode?: number;
+  body?: unknown;
+  data?: unknown;
+  headers?: Record<string, unknown>;
+}
+
 interface HttpFailure {
   httpCode?: string | number;
-  response?: { status?: number; statusCode?: number; body?: unknown; data?: unknown; headers?: Record<string, unknown> };
+  response?: HttpAnswer;
+  context?: { data?: unknown };
+  cause?: unknown;
+}
+
+/**
+ * The body and headers of the API's answer with this status. Older n8n versions throw the HTTP error itself (`response`);
+ * current ones wrap it in a NodeApiError: the answer is in `cause.response` and a JSON body also in `context.data`.
+ */
+function answerOf(error: unknown, status: number): { body?: unknown; headers?: Record<string, unknown> } {
+  let body: unknown;
+  let headers: Record<string, unknown> | undefined;
+  let current = error as HttpFailure | undefined;
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const response = current.response;
+    // Another status is the answer to another call (a sign-in refresh, for example).
+    if (response && Number(response.status ?? response.statusCode ?? status) === status) {
+      body ??= response.body ?? response.data;
+      headers ??= response.headers;
+    }
+    body ??= current.context?.data;
+    current = current.cause as HttpFailure | undefined;
+  }
+  return { body, headers };
 }
 
 function headerOf(headers: Record<string, unknown> | undefined, name: string): string | undefined {
@@ -199,14 +230,15 @@ export function gradesError(ctx: Context, error: unknown, url: string, apiKey: s
     return new NodeApiError(ctx.getNode(), { message } as never, { message, description: 'Grades.com sign-in needs renewing.' });
   }
   if (!status) {
-    const code = String((error as { code?: unknown }).code ?? '');
+    const code = String((error as { code?: unknown }).code ?? (error as { cause?: { code?: unknown } }).cause?.code ?? '');
     const message = isNetworkError(error) ? networkMessage() : 'Could not reach Grades.com. Try again in a few minutes; if it keeps happening, email support@grades.com.';
     return new NodeApiError(ctx.getNode(), { message } as never, {
       message,
       description: code !== '' ? `No answer from Grades.com (${code}).` : 'No answer from Grades.com.',
     });
   }
-  let body = response?.body ?? response?.data;
+  const answer = answerOf(error, status);
+  let body = answer.body;
   if (typeof body === 'string') {
     try {
       body = JSON.parse(body);
@@ -222,12 +254,12 @@ export function gradesError(ctx: Context, error: unknown, url: string, apiKey: s
       connectUrl: CONNECT_URL,
       resubscribe: 'Deactivate the workflow and activate it again',
       url,
-      retryAfter: headerOf(response?.headers, 'retry-after'),
+      retryAfter: headerOf(answer.headers, 'retry-after'),
       apiKey,
       oauth,
       fieldLabels: FIELD_LABELS,
     },
-    headerOf(response?.headers, 'www-authenticate'),
+    headerOf(answer.headers, 'www-authenticate'),
   );
   // A plain object (not the HTTP error) so NodeApiError can't pick a description or a default text from the raw body.
   return new NodeApiError(ctx.getNode(), { message, httpCode: String(status) } as never, {
