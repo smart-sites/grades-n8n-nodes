@@ -1,4 +1,5 @@
 import { createHmac } from 'crypto';
+import { NodeApiError } from 'n8n-workflow';
 import { describe, expect, it, vi } from 'vitest';
 import { GradesApi } from '../credentials/GradesApi.credentials';
 import { Grades, simplifyReview } from '../nodes/Grades/Grades.node';
@@ -328,6 +329,62 @@ describe('Grades.com Trigger', () => {
     expect(status).toHaveBeenCalledWith(401);
   });
 
+  it('refuses every delivery it cannot check: no signature, no raw body, no stored secret', async () => {
+    const body = { id: 'evt-1', type: 'review.created', data: { review: { uuid: 'r1' } } };
+    const raw = JSON.stringify(body);
+    const sign = (secret: string) => `t=1793000000,v1=${createHmac('sha256', secret).update(`1793000000.${raw}`).digest('hex')}`;
+    const deliver = async (headers: Record<string, unknown>, rawBody: unknown, staticData: Record<string, unknown>) => {
+      const status = vi.fn(() => ({ json: vi.fn() }));
+      const result = await trigger.webhook.call({
+        ...context({ events: ['review.created'] }, [], staticData),
+        getRequestObject: () => ({ rawBody }),
+        getHeaderData: () => headers,
+        getBodyData: () => body,
+        getResponseObject: () => ({ status }),
+      } as never);
+      return { result, status };
+    };
+    const stored = { webhookId: 'wh-1', webhookSecret: 'whsec_x' };
+    const signed = { 'x-grades-signature': sign('whsec_x') };
+
+    const good = await deliver(signed, Buffer.from(raw), stored);
+    expect(good.result.workflowData?.[0]).toHaveLength(1);
+    expect(good.status).not.toHaveBeenCalled();
+
+    const refused: Array<[string, Record<string, unknown>, unknown, Record<string, unknown>]> = [
+      ['no signature', {}, Buffer.from(raw), stored],
+      ['empty signature', { 'x-grades-signature': '' }, Buffer.from(raw), stored],
+      ['repeated header', { 'x-grades-signature': [sign('whsec_x')] }, Buffer.from(raw), stored],
+      ['no raw body', signed, undefined, stored],
+      ['no stored secret', signed, Buffer.from(raw), {}],
+      ['no stored secret and no signature', {}, Buffer.from(raw), { webhookId: 'wh-1' }],
+      ['empty stored secret', { 'x-grades-signature': sign('') }, Buffer.from(raw), { webhookId: 'wh-1', webhookSecret: '' }],
+    ];
+    for (const [name, headers, rawBody, staticData] of refused) {
+      const { result, status } = await deliver(headers, rawBody, staticData);
+      expect(result, name).toEqual({ noWebhookResponse: true });
+      expect(status, name).toHaveBeenCalledWith(401);
+    }
+  });
+
+  it('never subscribes without a secret: an existing subscription gets a new one, a lost one subscribes again', async () => {
+    const staticData: Record<string, unknown> = { webhookId: 'wh-1' };
+    const ctx = context({ company: COMPANY, events: ['review.created'] }, [
+      { data: { id: 'wh-1' }, meta: { existing: true } },
+      { data: { id: 'wh-1', secret: 'whsec_new' } },
+    ], staticData);
+    expect(await trigger.webhookMethods.default.checkExists.call(ctx as never)).toBe(false);
+    expect(ctx.calls).toEqual([]);
+    expect(await trigger.webhookMethods.default.create.call(ctx as never)).toBe(true);
+    expect(ctx.calls[1]).toMatchObject({ method: 'POST', url: '/webhooks/wh-1/rotate-secret' });
+    expect(staticData).toEqual({ webhookId: 'wh-1', webhookSecret: 'whsec_new' });
+
+    const none: Record<string, unknown> = {};
+    const broken = context({ company: COMPANY, events: ['review.created'] }, [{ data: { id: 'wh-1' } }, { data: { id: 'wh-1' } }], none);
+    await expect(trigger.webhookMethods.default.create.call(broken as never)).rejects.toThrow('did not return the signing secret');
+    expect(none).toEqual({});
+  });
+
   it('offers every Grades.com webhook event', () => {
     expect(EVENTS.map((event) => event.value).sort()).toEqual(
       [
@@ -365,6 +422,18 @@ function httpError(status: number, body: unknown, headers: Record<string, string
   const error = Object.assign(new Error(`Request failed with status code ${status}`), {
     response: legacy ? { statusCode: status, body, headers } : { status, data: body, headers },
   });
+  return { __throw: error };
+}
+
+/**
+ * The same failure as current n8n throws it: a NodeApiError around the axios error, without `response`. n8n 2.50.12 keeps
+ * the axios error as `cause`; the n8n-workflow of our devDependencies (2.16.0) drops it, so it is set here.
+ */
+function wrappedError(status: number, body: unknown, headers: Record<string, string> = {}, keepsCause = true) {
+  const axios = Object.assign(httpError(status, body, headers).__throw, { config: { headers: { Authorization: 'Bearer gk_live_test' } } });
+  const node = { id: '1', name: 'Grades.com', type: 'n8n-nodes-grades.grades', typeVersion: 1, position: [0, 0], parameters: {} };
+  const error = new NodeApiError(node as never, axios as never, { httpCode: String(status) });
+  Object.defineProperty(error, 'cause', { value: keepsCause ? axios : undefined, enumerable: false });
   return { __throw: error };
 }
 
@@ -528,6 +597,40 @@ describe('customer-facing errors (every failure a customer can hit)', () => {
     );
     const missing = context({ resource: 'review', operation: 'get', company: COMPANY, review: '' });
     await expect(node.execute.call(missing as never)).rejects.toThrow('The "Review ID" field is empty. Choose or map a value for it and try again.');
+  });
+
+  it('reads the reason from the NodeApiError of current n8n (no `response` on the error)', async () => {
+    const send = { resource: 'reviewRequest', operation: 'send', company: COMPANY, name: 'Maria', email: 'maria@example.com', additionalFields: {} };
+    const off = wrappedError(409, { status: 409, title: 'Conflict', detail: 'The review page is turned off. Turn it on first.' });
+    expect('response' in off.__throw).toBe(false);
+    expect(await messageOf(send, off)).toEqual({
+      message: 'The review page is turned off. Turn it on first.',
+      description: 'Grades.com answered HTTP 409.',
+      httpCode: '409',
+    });
+
+    const onlyContext = wrappedError(409, { status: 409, detail: 'The review page is turned off.' }, {}, false);
+    expect((await messageOf(send, onlyContext)).message).toBe('The review page is turned off.');
+
+    const rate = await messageOf(send, wrappedError(429, { status: 429, detail: 'Too Many Attempts.' }, { 'Retry-After': '46' }));
+    expect(rate.message).toContain('n8n can try again in 46 seconds');
+    const scope = await messageOf(send, wrappedError(403, { status: 403 }, { 'www-authenticate': 'Bearer error="insufficient_scope", scope="reviews:write"' }));
+    expect(scope.message).toContain('it is missing the reviews:write permission');
+    const html = await messageOf(send, wrappedError(503, '<html>upstream connect error</html>'));
+    expect(html.message).toMatch(/^Grades\.com is temporarily unavailable \(HTTP 503\)\./);
+
+    const other = { __throw: { httpCode: '409', cause: { response: { status: 400, data: { detail: 'Another call.' } } } } };
+    expect((await messageOf(send, other)).message).not.toContain('Another call');
+  });
+
+  it('never exposes the key, the request or the raw body of a wrapped error', async () => {
+    for (const status of [400, 401, 402, 403, 404, 409, 422, 429, 500, 503]) {
+      const ctx = context(reply, [wrappedError(status, { status, detail: '{"raw":"json"}', private_note: 'raw-body-value' })]);
+      const error = (await node.execute.call(ctx as never).then(() => undefined, (e: unknown) => e)) as NodeApiError;
+      expect(error.message, `HTTP ${status}`).not.toMatch(/[{}]|please check|perhaps/);
+      expect(JSON.stringify(error), `HTTP ${status}`).not.toMatch(/gk_live_test|Bearer|raw-body-value|"raw"/);
+      expect(JSON.stringify([error.context, error.cause, error.messages]), `HTTP ${status}`).not.toMatch(/gk_live_test|Bearer|raw-body-value/);
+    }
   });
 
   it('never shows raw JSON, the key or n8n\'s generic status texts', async () => {

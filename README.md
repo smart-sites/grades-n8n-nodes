@@ -117,9 +117,9 @@ provenance, which n8n requires for verified community nodes:
 4. `npx @n8n/scan-community-package n8n-nodes-grades` must pass (it checks provenance, then lints the attested source and
    the tarball), then submit the node in the n8n Creator Portal (<https://creators.n8n.io/nodes>).
 
-Next release: **1.2.0** (current product names, Send By, plus the unpublished 1.1.x sign-in and the texts fields; see
+Next release: **1.2.1** (the webhook signature and error reason fixes, plus the unpublished 1.1.x sign-in and 1.2.0; see
 CHANGELOG). n8n asked us not to publish verified-package versions casually: once n8n agrees, the one step is
-`git tag v1.2.0 && git push origin v1.2.0` on `main` (the workflow publishes; merging to `main` publishes nothing).
+`git tag v1.2.1 && git push origin v1.2.1` on `main` (the workflow publishes; merging to `main` publishes nothing).
 
 n8n's rules: MIT license, no runtime dependencies, the `n8n-community-node-package` keyword, public repository,
 provenance, English only, no environment or file access, scanner passes, README with usage, authentication and example

@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-grades",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Grades.com for n8n: reviews, AI reply drafts, review requests and instant triggers for review management.",
   "keywords": [
     "n8n-community-node-package",
